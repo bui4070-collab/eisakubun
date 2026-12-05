@@ -2082,7 +2082,7 @@ async function doLevelUp(){
   persist(); sound('fan'); confetti(2600);
   const unlocked = TOWN_ITEMS.filter(i => i.lv === t.lv+1);
   await dialog(`<div class="dlgArt big">${picHTML({art:'bird_jump',emoji:'🎉'})}</div>
-    <h2 class="dlgT">レベルアップ！</h2><p class="dlgP">まちが「<b>${esc(L.name)}</b>」に なったよ！<br>まちが <b>${L.cols}×${L.rows}マス</b>に ひろがったよ！<br>じゅうみん ${L.maxRes}人・のりもの ${L.maxVeh||2}台まで ふえたよ！</p>
+    <h2 class="dlgT">レベルアップ！</h2><p class="dlgP">まちが「<b>${esc(L.name)}</b>」に なったよ！<br>まちが <b>${L.cols}×${L.rows}マス</b>に ひろがったよ！<br>じゅうみん ${townCalc().maxRes}人・のりもの ${townCalc().vehCap}台まで ふえたよ！</p>
     ${unlocked.length ? `<div class="unl"><div>あたらしく かえるように なったもの</div>${unlocked.map(i=>`<span>${picHTML(i)}${esc(i.name)}</span>`).join('')}</div>` : ''}
     ${gift ? `<p class="dlgP">プレゼント：${esc(gift.name)} ×1</p>` : ''}`, [{label:'やったー！', cls:'gold', v:1}], 'gold');
   checkBadges(); renderTown();
