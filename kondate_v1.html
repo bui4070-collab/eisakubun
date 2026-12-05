@@ -2736,6 +2736,8 @@ function renderSettings(){
     <div class="t">データ</div><div class="card">
     <div class="row">バックアップを書き出す <button class="btn sm" data-act="export">書き出し</button></div>
     <div class="row">バックアップから読み込む <button class="btn sm" data-act="import">読み込み</button></div>
+    <div class="row">共有されたデータを読み込む <button class="btn sm" data-act="shPaste">貼り付け</button></div>
+    ${typeof undoShareRow==='function'?undoShareRow():''}
     <div class="row" style="color:var(--red)">初期データに戻す <button class="btn sm" data-act="resetAll">リセット</button></div></div>
     <div class="foot"><img src="${IMG.magic}" alt="">こんだてノート v1.0</div></div>`;
   return h;
@@ -3097,7 +3099,126 @@ act = function(a, d0={}, el){
   return _origAct(a,d0,el);
 };
 
-load(); render();
+// ===== データ共有（リンクで相手のアプリへ上書き） =====
+const SH_PFX = '#kd=';
+const isStandalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+const b64u = u8 => { let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const ub64 = s => { s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; };
+async function zip(str, mode){ const cs=new (mode==='c'?CompressionStream:DecompressionStream)('deflate-raw'); const w=cs.writable.getWriter(); w.write(typeof str==='string'?new TextEncoder().encode(str):str); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
+// 初期データとの差分だけを送って、リンクを短くする
+function sharePayload(){
+  const base = initState().dishes; const dd = {}; const del = [];
+  Object.values(S.dishes).forEach(d=>{
+    const b = base[d.id]; const o = {};
+    Object.keys(d).forEach(k=>{ if(k==='photo') return; if(!b || JSON.stringify(d[k])!==JSON.stringify(b[k])) o[k]=d[k]; });
+    if(!b) o.id=d.id;
+    if(Object.keys(o).length) dd[d.id]=o;
+  });
+  Object.keys(base).forEach(id=>{ if(!S.dishes[id]) del.push(id); });
+  return { f:'kondate', v:1, t:Date.now(), rv:S.rv, seq:S.seq, dd, del, plans:S.plans, set:S.set, shop:S.shop };
+}
+async function makeShareLink(){
+  const j = JSON.stringify(sharePayload());
+  let code;
+  try{ code = 'z' + b64u(await zip(j,'c')); }catch(e){ code = 'j' + b64u(new TextEncoder().encode(j)); }
+  return location.origin + location.pathname + SH_PFX + code;
+}
+async function readShareCode(txt){
+  const i = String(txt||'').indexOf(SH_PFX); const code = (i>=0 ? txt.slice(i+SH_PFX.length) : String(txt||'')).trim().split(/[\s#]/)[0];
+  if(!code || code.length<10) throw new Error('nocode');
+  const raw = code[0]==='z' ? await zip(ub64(code.slice(1)),'d') : ub64(code.slice(1));
+  const o = JSON.parse(new TextDecoder().decode(raw));
+  if(o.f!=='kondate' || !o.plans || !o.dd) throw new Error('bad');
+  return o;
+}
+function buildFromPayload(o){
+  const n = initState(); const dishes = n.dishes;
+  (o.del||[]).forEach(id=>delete dishes[id]);
+  Object.entries(o.dd).forEach(([id,diff])=>{ dishes[id] = Object.assign({}, dishes[id]||{}, diff); });
+  // 受け取った側の写真は残す（同じ料理のもの）
+  Object.values(dishes).forEach(d=>{ const mine=S.dishes[d.id]; d.photo = mine && mine.name===d.name && mine.photo ? mine.photo : (d.photo||''); });
+  return { v:1, rv:o.rv||n.rv, seq:Math.max(o.seq||0, n.seq), dishes, plans:o.plans, set:Object.assign({}, n.set, o.set), shop:o.shop||n.shop };
+}
+const BAK_KEY = KEY + '_before_share';
+function applyShared(o){
+  try{ localStorage.setItem(BAK_KEY, JSON.stringify({t:Date.now(), S})); }
+  catch(e){ try{ const c=JSON.parse(JSON.stringify(S)); Object.values(c.dishes).forEach(d=>d.photo=''); localStorage.setItem(BAK_KEY, JSON.stringify({t:Date.now(), S:c, nophoto:true})); }catch(e2){} }
+  S = buildFromPayload(o); migrate(); save(); closeSheet(); render(); toast('共有データで上書きしました');
+}
+const fmtT = t => { const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; };
+let SH_IN = null, SH_TXT = '';
+function shareSummary(o){
+  const ks = Object.keys(o.plans).filter(k=>(o.plans[k]||[]).length).sort(); const t=TK();
+  const fut = ks.filter(k=>k>=t);
+  const cnt = Object.keys(initState().dishes).length - (o.del||[]).length + Object.values(o.dd).filter(d=>d.id && !initState().dishes[d.id]).length;
+  return `<div class="card" style="padding:10px 12px;margin:8px 0;line-height:1.8;font-size:.95rem">
+    <div>共有した日時：<b>${fmtT(o.t)}</b></div><div>料理：<b>${cnt}品</b></div>
+    <div>今日以降の献立：<b>${fut.length}日分</b>${fut.length?`（〜${md(pk(fut[fut.length-1]))}）`:''}</div>
+    <div>買い物リスト：<b>${(o.shop&&o.shop.items||[]).length}品</b></div></div>`;
+}
+function openReceive(o, txt){
+  SH_IN = o; SH_TXT = txt || '';
+  const head = `<div class="sh-h"><img src="${IMG.magic}" style="width:52px;height:52px"><div><b>共有データを受け取りました</b><small>読み込むと、今のデータがこの内容に置き換わります</small></div></div>${shareSummary(o)}`;
+  if(isStandalone()){
+    openSheet(`${head}<div style="font-size:.85rem;color:var(--tx2);margin-bottom:10px">※写真は送られません（同じ料理の写真はそのまま残ります）。上書き前のデータは自動で保存され、設定から元に戻せます。</div>
+      <div style="display:flex;gap:8px"><button class="btn" style="flex:1" data-act="closeSheet">やめる</button><button class="btn pri" style="flex:1.6" data-act="shApply">上書きして読み込む</button></div>`);
+  } else {
+    openSheet(`${head}<div class="card" style="padding:10px 12px;margin-bottom:10px;font-size:.92rem;line-height:1.6;background:rgba(233,176,74,.13)">
+      <b>ホーム画面のアプリで使っている場合</b><br>① 下の「コピー」を押す<br>② ホーム画面の「こんだて」アイコンを開く<br>③ 右上の共有ボタン（⇪）→「受け取ったデータを読み込む」<br>④ 「ペースト」→「上書きして読み込む」</div>
+      <button class="btn pri" style="width:100%;margin-bottom:8px" data-act="shCopyIn">コピーしてホーム画面のアプリで読み込む</button>
+      <div style="display:flex;gap:8px"><button class="btn" style="flex:1" data-act="closeSheet">やめる</button><button class="btn" style="flex:1.4" data-act="shApply">このブラウザに読み込む</button></div>`);
+  }
+}
+// 共有メニュー
+function openShareMenu(){
+  openSheet(`<div class="sh-h"><img src="${IMG.magic}" style="width:52px;height:52px"><div><b>共有</b><small>家族のこんだてノートとデータをそろえる</small></div></div>
+    <button class="btn pri" style="width:100%;margin:6px 0 8px;text-align:left;padding:12px 14px" data-act="shMake"><b>データを共有する</b><br><small style="font-weight:400">リンクを送ると、相手のアプリが今の自分のデータに置き換わります</small></button>
+    <button class="btn" style="width:100%;margin-bottom:8px;text-align:left;padding:12px 14px" data-act="shPaste"><b>受け取ったデータを読み込む</b><br><small style="font-weight:400">コピーしたリンクを貼り付けて読み込みます</small></button>
+    <button class="btn" style="width:100%;margin-bottom:8px;text-align:left;padding:12px 14px" data-act="shWeekText"><b>今週の献立を文章で送る</b><br><small style="font-weight:400">これまでの共有（文字だけ）</small></button>
+    <button class="btn" style="width:100%" data-act="closeSheet">閉じる</button>`);
+}
+async function doMakeShare(){
+  let url; try{ url = await makeShareLink(); }catch(e){ toast('共有リンクを作れませんでした'); return; }
+  const msg = 'こんだてノートのデータを共有します。リンクを開くと読み込めます。';
+  if(location.protocol==='file:') toast('ファイルから開いているため、リンクはこの端末でしか開けません');
+  if(navigator.share){ try{ await navigator.share({text:msg, url}); closeSheet(); return; }catch(e){ if(e && e.name==='AbortError') return; } }
+  try{ await navigator.clipboard.writeText(msg+'\n'+url); toast('リンクをコピーしました。LINEなどに貼り付けて送ってください'); closeSheet(); }
+  catch(e){ prompt('このリンクをコピーして送ってください', url); }
+}
+async function doPaste(manual){
+  let txt = '';
+  if(!manual){ try{ txt = await navigator.clipboard.readText(); }catch(e){ txt=''; } }
+  if(!txt || txt.indexOf(SH_PFX)<0) txt = prompt('受け取ったリンクを貼り付けてください') || '';
+  if(!txt) return;
+  try{ const o = await readShareCode(txt); openReceive(o, txt); }catch(e){ toast('共有データが見つかりませんでした'); }
+}
+async function handleHashOnLoad(){
+  if(location.hash.indexOf(SH_PFX)!==0) return;
+  const txt = location.href;
+  history.replaceState(null,'',location.pathname+location.search);
+  try{ const o = await readShareCode(txt); openReceive(o, txt); }catch(e){ toast('共有データを読み込めませんでした'); }
+}
+window.addEventListener('hashchange', handleHashOnLoad);
+function undoShareRow(){
+  let b=null; try{ b=JSON.parse(localStorage.getItem(BAK_KEY)||'null'); }catch(e){}
+  return b ? `<div class="row">共有で上書きする前に戻す<small style="color:var(--tx3);margin-left:4px">${fmtT(b.t)}</small> <button class="btn sm" data-act="shUndo">元に戻す</button></div>` : '';
+}
+const _actShare = act;
+act = function(a, d0={}, el){
+  switch(a){
+    case 'shareWeek': openShareMenu(); return;
+    case 'shWeekText': closeSheet(); return _actShare('shareWeek', d0, el);
+    case 'shMake': doMakeShare(); return;
+    case 'shPaste': doPaste(false); return;
+    case 'shApply': if(SH_IN && confirm('今のデータを共有データで上書きします。よろしいですか？')) applyShared(SH_IN); return;
+    case 'shCopyIn': navigator.clipboard.writeText(SH_TXT).then(()=>{ toast('コピーしました。ホーム画面の「こんだて」を開いてください'); }).catch(()=>prompt('このリンクをコピーしてください', SH_TXT)); return;
+    case 'shUndo': { let b=null; try{ b=JSON.parse(localStorage.getItem(BAK_KEY)||'null'); }catch(e){}
+      if(b && confirm('共有で上書きする前のデータに戻しますか？')){ const cur=S; S=b.S; if(b.nophoto) Object.values(S.dishes).forEach(d=>{ const c=cur.dishes[d.id]; if(c&&c.photo&&!d.photo) d.photo=c.photo; }); save(); localStorage.removeItem(BAK_KEY); render(); toast('元に戻しました'); } return; }
+  }
+  return _actShare(a, d0, el);
+};
+
+load(); render(); handleHashOnLoad();
 
 </script>
 </body>
