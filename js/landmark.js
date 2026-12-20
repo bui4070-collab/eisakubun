@@ -2398,7 +2398,7 @@ window.__sb35 = {SB, CARS, need, check, openGarage, boost};
 (function(){
 'use strict';
 const VI = './assets/images/v36/';
-['iv_ticket','rw_coupon','rm_icon','iv_mic','iv_bag','iv_umbrella','iv_hat','iv_trumpet','iv_ball','iv_desk','iv_box','iv_bed','iv_winter']
+['iv_ticket','rw_coupon','rm_icon','iv_mic','iv_bag','iv_umbrella','iv_hat','iv_trumpet','iv_ball','iv_desk','iv_box','iv_bed','iv_winter','iv_box_c']
   .forEach(k => { if(!DEFAULT_ART[k]) DEFAULT_ART[k] = VI + k + '.webp'; });
 const img = (k, cls = '') => { const s = artSrc(k); return s ? `<img class="${cls}" src="${esc(s)}" alt="" draggable="false">` : ''; };
 const shuf = a => { a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -2652,8 +2652,9 @@ function whoseQ(){
 function whereQ(){
   const pk = pick(Object.keys(PLACES)), P = PLACES[pk], pr = pick(P.pr);
   const itm = pick(ITEMS.concat([{k:'cat', a:SP('cat').art, ja:'ネコ'}]).filter(x => !(pr === 'under' && pk === 'bed' && x.k === 'umbrella')));
+  const pa = pk === 'box' && pr === 'on' ? 'iv_box_c' : P.a;   // うえに のせる ときは ふたの しまった はこ
   const front = pr === 'in' ? `<img class="ivFront" src="${esc(artSrc(P.a))}" alt="">` : '';
-  const pic = `<div class="ivScene p-${pk} r-${pr}">${img(P.a, 'ivPlace')}<span class="ivItem i-${itm.k}">${img(itm.a)}</span>${front}</div>`;
+  const pic = `<div class="ivScene p-${pk} r-${pr}">${img(pa, 'ivPlace')}<span class="ivItem i-${itm.k}">${img(itm.a)}</span>${front}</div>`;
   const all = []; Object.keys(PLACES).forEach(k => PLACES[k].pr.forEach(p => all.push([p, k])));
   const ng = shuf(all.filter(([p, k]) => !(p === pr && k === pk))).slice(0, 2).map(([p, k]) => ch(`It's ${p} the ${k}.`, 0));
   if(!ng.some(x => x.t.includes(pk))) ng[1] = ch(`It's ${P.pr.find(p => p !== pr)} the ${pk}.`, 0);
@@ -2681,7 +2682,7 @@ let TM = null;
 function stopTimer(){ if(TM){ clearInterval(TM); TM = null; } }
 function ivStart(final){
   let L = ivMake(10); while(L.length < 10) L = L.concat(ivMake(10 - L.length));
-  V = {app:'iv', view:'q', final:!!final, list:L, i:0, st:0, ok:0, fast:0, picks:[], stepOk:true, fb:null, t0:Date.now()};
+  V = {app:'iv', view:'q', final:!!final, list:L, i:0, st:0, ok:0, fast:0, picks:[], stepOk:true, fb:null, t0:Date.now(), spk:0, spokeAll:true, rev:false};
   snd('tap'); render(); askNow();
 }
 function askNow(){
@@ -2714,6 +2715,7 @@ function ivView(){
         <div class="ivDots">${dots}</div>
         <small>ほんばん：10もんを 1もん ${FINAL_SEC}びょう いないに こたえて ${FINAL_PASS}もん いじょう せいかいで 🎁 トミカ／プラレール こうにゅうけん</small></div></div>
       <button type="button" class="v36Big ${canFinal ? 'red' : 'off'}" data-v="iv:final" ${canFinal ? '' : 'disabled'}><b>🔥 ほんばん インタビュー</b><small>${w.done ? 'この冬は もう クリアしたよ！' : canFinal ? 'すぐに こたえられるかな？' : `冬休みに チケットを ${WIN_NEED}まい あつめよう`}</small></button>
+      <button type="button" class="ivPmTog ${pmOn() ? 'on' : ''}" data-v="iv:pm"><b>👪 おうちの人と いっしょ モード：${pmOn() ? 'ON' : 'OFF'}</b><small>${pmOn() ? 'まず 声に出して こたえる → おうちの人が きいて 👍。えらんだ あとも 声に出して れんしゅう' : 'えらぶ だけで こたえる（ひとりで れんしゅう）'}</small></button>
       <p class="v36Note">もらった チケット（ぜんぶ）：${s.tk.length}まい　<button type="button" class="v36Link" data-v="iv:prof">じぶんの ことを なおす</button></p></div>`;
   }
   if(V.view === 'q'){
@@ -2724,17 +2726,29 @@ function ivView(){
       ${V.final ? '<div class="ivTm" id="ivTm36"><i></i></div>' : ''}
       <div class="ivQ"><div class="ivPic">${q.pic}</div><div class="ivAsk"><b>${esc(q.q)}</b><button type="button" class="ivSay" data-v="iv:say">🔊</button><small>${esc(q.ja)}</small></div></div>
       ${stepsHTML}
+      ${pmOn() && !fb && !V.rev ? `<div class="ivPm"><b>🗣️ まずは じぶんの ことばで こたえてみよう！</b><small>えらぶ前に 声に出して いってね。おうちの人が きいて、いえたら 👍 を おしてね</small>
+        <div class="ivPmB"><button type="button" class="ivPmOk" data-v="iv:pok">👍 いえた！<small>（おうちの人）</small></button><button type="button" class="ivPmRev" data-v="iv:rev">🤔 えらんで こたえる</button></div></div>` : `
       <div class="ivCh">${step.c.map((c, k) => { const cls = fb ? (c.ok ? 'ok' : fb.k === k ? 'ng' : 'dim') : '';
-        return `<button type="button" class="ivC ${cls}" data-v="iv:c:${k}" ${fb ? 'disabled' : ''}>${esc(c.t)}</button>`; }).join('')}</div>
-      ${fb ? `<div class="rmFb ${fb.ok ? 'ok' : 'ng'}">${fb.to ? '⏰ じかん ぎれ！' : fb.ok ? (fb.fast ? '⚡ はやい！ せいかい！' : '⭕ せいかい！') : '❌ ざんねん'}${q.tip && !fb.ok ? `<br><small>ヒント：${esc(q.tip)}</small>` : ''}${q.life && fb.ok ? '<br><small>じぶんの ことで こたえれば どれでも OK！</small>' : ''}</div>
+        return `<button type="button" class="ivC ${cls}" data-v="iv:c:${k}" ${fb ? 'disabled' : ''}>${esc(c.t)}</button>`; }).join('')}</div>`}
+      ${fb && pmOn() && !fb.spoken ? `<div class="ivPm"><b>🗣️ こえに 出して いってみよう</b><div class="ivModel">${esc(modelOf(step, fb))}<button type="button" class="ivSay" data-v="iv:model">🔊</button></div>
+        <div class="ivPmB"><button type="button" class="ivPmOk" data-v="iv:sok">👍 いえた！<small>（おうちの人）</small></button></div></div>` : ''}
+      ${fb && fb.spoken ? `<div class="ivSpoke">🗣️ 声に出して いえたね！${fb.k === -2 ? `<small>れい：${esc(step.c.filter(c => c.ok).map(c => c.t).join(' ／ '))}</small>` : ''}</div>` : ''}
+      ${fb ? `<div class="rmFb ${fb.ok ? 'ok' : 'ng'}">${fb.to ? '⏰ じかん ぎれ！' : fb.k === -2 ? (fb.fast ? '⚡ はやい！ じぶんの ことばで こたえられた！' : '⭕ じぶんの ことばで こたえられた！') : fb.ok ? (fb.fast ? '⚡ はやい！ せいかい！' : '⭕ せいかい！') : '❌ ざんねん'}${q.tip && !fb.ok ? `<br><small>ヒント：${esc(q.tip)}</small>` : ''}${q.life && fb.ok ? '<br><small>じぶんの ことで こたえれば どれでも OK！</small>' : ''}</div>
         <button type="button" class="v36Go" data-v="iv:next">${V.st + 1 < q.steps.length && fb.ok ? 'つぎの ぶん ▶' : V.i + 1 < V.list.length ? 'つぎへ ▶' : 'けっかを 見る'}</button>` : ''}</div>`;
   }
   /* けっか */
   const pass = V.final ? V.ok >= FINAL_PASS : V.ok >= DAY_PASS;
-  return bar('🎤 けっか', 'iv:top') + `<div class="v36Body"><div class="rmScore ${pass ? 'hi' : ''}"><b>${V.ok}</b> / ${V.list.length}もん<small>⚡ はやく こたえた：${V.fast}もん</small></div>
+  return bar('🎤 けっか', 'iv:top') + `<div class="v36Body"><div class="rmScore ${pass ? 'hi' : ''}"><b>${V.ok}</b> / ${V.list.length}もん<small>⚡ はやく こたえた：${V.fast}もん${pmOn() ? `　🗣️ 声に出して いえた：${V.spk}もん` : ''}</small></div>
     <p class="v36Note">${V.final ? (pass ? 'ほんばん クリア！ すごい！' : `あと すこし！ ${FINAL_PASS}もん いじょうで クリアだよ`) : (pass ? (V.newTk ? '🎫 きょうの チケット ゲット！' : 'クリア！（きょうの チケットは もう もらっているよ）') : `${DAY_PASS}もん いじょうで チケットだよ。もう一度 やってみよう！`)}</p>
     ${V.newTk ? `<div class="ivTk">${img('iv_ticket')}</div>` : ''}
     <div class="v36Grid2"><button type="button" class="v36Big blue" data-v="iv:top">もどる</button><button type="button" class="v36Big gold" data-v="${V.final ? 'iv:final' : 'iv:day'}">もう一度</button></div></div>`;
+}
+const pmOn = () => IVS().pm !== false;   // おうちの人と いっしょ モード（はじめは ON）
+const modelOf = (step, fb) => { const c = fb.k >= 0 && step.c[fb.k] && step.c[fb.k].ok ? step.c[fb.k] : step.c.find(x => x.ok); return c ? c.t : ''; };
+function ivSpokenOK(){
+  if(!V || V.view !== 'q') return; const step = V.list[V.i].steps[V.st];
+  if(!V.fb){ stopTimer(); const sec = (Date.now() - V.t0) / 1000; V.fb = {k:-2, ok:true, fast:sec <= 5}; }
+  V.fb.spoken = true; snd('ok'); render(); try{ sayEn(modelOf(step, V.fb)); }catch(e){}
 }
 function ivPick(k){
   if(!V || V.view !== 'q' || V.fb) return; stopTimer();
@@ -2746,7 +2760,9 @@ function ivPick(k){
 }
 function ivNext(){
   const q = V.list[V.i];
-  if(V.fb && V.fb.ok && V.st + 1 < q.steps.length){ V.st++; V.fb = null; render(); askStep(); return; }
+  if(!(V.fb && V.fb.spoken)) V.spokeAll = false;
+  if(V.fb && V.fb.ok && V.st + 1 < q.steps.length){ V.st++; V.fb = null; V.rev = false; render(); askStep(); return; }
+  if(V.spokeAll !== false) V.spk = (V.spk || 0) + 1; V.spokeAll = true; V.rev = false;
   if(V.stepOk){ V.ok++; if(V.fb && V.fb.fast) V.fast++; }
   V.i++; V.st = 0; V.stepOk = true; V.fb = null;
   if(V.i >= V.list.length){ ivFinish(); return; }
@@ -2789,6 +2805,10 @@ function onClick(e){
     case 'iv:final': { const w = winInfo(); if(w.on && w.n >= WIN_NEED) ivStart(true); break; }
     case 'iv:say': { const q = V.list && V.list[V.i]; if(q) try{ sayEn(q.q); }catch(e){} break; }
     case 'iv:next': ivNext(); break;
+    case 'iv:pok': case 'iv:sok': ivSpokenOK(); break;
+    case 'iv:rev': V.rev = true; render(); break;
+    case 'iv:model': { const st = V.list[V.i].steps[V.st]; try{ sayEn(modelOf(st, V.fb || {k:-1})); }catch(e){} break; }
+    case 'iv:pm': IVS().pm = !pmOn(); save36(); snd('tap'); render(); break;
     default: if(v.startsWith('iv:c:')) ivPick(+v.slice(5));
   }
 }
@@ -2867,8 +2887,16 @@ st.textContent = `
 .ivScene .ivItem{position:absolute;left:50%;transform:translateX(-50%);display:block}.ivScene .ivItem img{width:100%;height:auto;display:block}
 .ivScene.p-desk.r-on .ivItem{bottom:118px;width:70px}.ivScene.p-desk.r-under .ivItem{bottom:4px;width:58px}
 .ivScene.p-bed .ivPlace{width:220px}.ivScene.p-bed.r-on .ivItem{bottom:74px;width:62px;left:60%}
-.ivScene.p-box.r-on .ivItem{bottom:122px;width:62px}.ivScene.p-box.r-on{height:200px}.ivScene.p-box.r-in .ivItem{bottom:52px;width:66px}
+.ivScene.p-box.r-on .ivItem{bottom:112px;width:62px}.ivScene.p-box.r-on .ivPlace{width:150px}.ivScene.p-box.r-on{height:200px}.ivScene.p-box.r-in .ivItem{bottom:52px;width:66px}
 .ivScene.p-box .ivPlace,.ivScene.p-box .ivFront{width:170px}.ivScene .ivFront{clip-path:inset(52% 0 0 0);z-index:2}
+.ivPm{background:#FFF8E1;border:3px solid #F2B91E;border-radius:18px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;text-align:center}
+.ivPm>b{font-size:18px}.ivPm>small{font-size:12.5px;font-weight:700;color:#6b5a48}
+.ivPmB{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.ivPmOk,.ivPmRev{border:0;border-radius:16px;padding:10px 18px;font-size:19px;font-weight:900;display:flex;flex-direction:column;align-items:center;min-width:150px}
+.ivPmOk{background:#2DB55D;color:#fff;box-shadow:0 4px 0 #1E8A3A}.ivPmOk small{font-size:11px}.ivPmRev{background:#fff;color:#3a2e24;box-shadow:0 4px 0 #D9CCBC;border:2px solid #D9CCBC}
+.ivModel{display:flex;align-items:center;justify-content:center;gap:8px;font-size:24px;font-weight:800;font-family:system-ui,-apple-system,sans-serif}
+.ivSpoke{text-align:center;font-weight:900;color:#1E8A3A;background:#E3F7E6;border-radius:14px;padding:6px}.ivSpoke small{display:block;font-size:13px;color:#3a2e24;font-family:system-ui,sans-serif}
+.ivPmTog{border:3px solid #CDBFAE;background:#fff;border-radius:16px;padding:8px 12px;display:flex;flex-direction:column;gap:2px;text-align:left}.ivPmTog.on{border-color:#2DB55D;background:#F0FBF2}.ivPmTog b{font-size:15px}.ivPmTog small{font-size:12px;font-weight:700;color:#6b5a48}
 .ivCrop img{width:130px;height:130px;object-fit:contain}
 .ivTk img{display:block;margin:0 auto;width:150px;animation:pop .6s}
 .ivCard36,.rwCard36{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;text-align:left;border:3px solid #8E44D8;border-radius:20px;padding:8px 14px;background:linear-gradient(90deg,#F3EAFF,#fff);box-shadow:var(--shadow)}
