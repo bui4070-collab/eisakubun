@@ -2386,3 +2386,504 @@ st.textContent = `.sbCard35{display:flex;align-items:center;gap:12px;width:100%;
 document.head.appendChild(st);
 window.__sb35 = {SB, CARS, need, check, openGarage, boost};
 })();
+
+/* =====================================================================
+   まなびタウン v36.0
+   ① こくご：ローマ字（ヘボン式）… れんしゅう 10もん／テスト 20もん（90点いじょうで トミカ こうにゅうけん）
+   ② えいご：インタビュー … 1日1回 クリアで チケット。冬休み（12/24〜1/6）に チケットを あつめて
+      「ほんばん インタビュー」に すぐ こたえられたら トミカ／プラレール こうにゅうけん
+   ③ ごほうび券（こうにゅうけん）… 教科えらびの 画面から 見られる。おうちの人が「つかった」に する
+   ※ 画像は assets/images/v36/ 。セーブは save.rm36 / save.iv36 / save.rw36 に 追加するだけ
+   ===================================================================== */
+(function(){
+'use strict';
+const VI = './assets/images/v36/';
+['iv_ticket','rw_coupon','rm_icon','iv_mic','iv_bag','iv_umbrella','iv_hat','iv_trumpet','iv_ball','iv_desk','iv_box','iv_bed','iv_winter']
+  .forEach(k => { if(!DEFAULT_ART[k]) DEFAULT_ART[k] = VI + k + '.webp'; });
+const img = (k, cls = '') => { const s = artSrc(k); return s ? `<img class="${cls}" src="${esc(s)}" alt="" draggable="false">` : ''; };
+const shuf = a => { a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const pad = n => String(n).padStart(2, '0');
+const dkey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const snd = t => { try{ sound(t); }catch(e){} };
+const save36 = () => { try{ persist(); }catch(e){} };
+
+/* ====================== ごほうび券（こうにゅうけん） ====================== */
+const RW = () => { const r = save.rw36 || (save.rw36 = {list:[]}); r.list = r.list || []; return r; };
+const RW_N = {tomica:'トミカ こうにゅうけん', tp:'トミカ／プラレール こうにゅうけん'};
+function giveCoupon(k, why){
+  const r = RW(); r.list.push({id:Date.now().toString(36), k, why, d:dkey(), used:0}); save36(); try{ renderRwCard(); }catch(e){}
+}
+async function couponDialog(k, why){
+  snd('fan'); try{ confetti(3000); }catch(e){}
+  await dialog(`<div class="dlgArt big pop">${img('rw_coupon')}</div><h2 class="dlgT">🎁 ${RW_N[k]} ゲット！</h2>
+    <p class="dlgP">${esc(why)}<br><b>おうちの人に 見せて かってもらおう！</b><br><small>「ごほうび券」は 教科えらびの 画面で 見られるよ</small></p>`,
+    [{label:'やったー！', cls:'gold', v:1}], 'gold');
+}
+function renderRwCard(){
+  const wrap = $('#scr-subject .subjWrap'); if(!wrap) return;
+  let el = $('#rwCard36');
+  if(!el){ el = document.createElement('button'); el.type = 'button'; el.id = 'rwCard36'; el.className = 'rwCard36'; el.addEventListener('click', openRw);
+    wrap.insertBefore(el, wrap.querySelector('.subjGrid')); }
+  const L = RW().list, n = L.filter(x => !x.used).length;
+  el.innerHTML = `${img('rw_coupon', 'rwPic36')}<span><b>ごほうび券 <small>${n ? `つかえる券 ${n}まい` : 'まだ ないよ'}</small></b>
+    <small>ローマ字テスト 90点／冬休みの えいご インタビューで もらえる</small></span>`;
+  el.classList.toggle('has', n > 0);
+}
+async function openRw(){
+  snd('tap');
+  const L = RW().list.slice().reverse();
+  const rows = L.length ? L.map(x => `<div class="rwIt36 ${x.used ? 'used' : ''}">${img('rw_coupon')}<span><b>${RW_N[x.k] || x.k}</b><small>${esc(x.why)}（${x.d}）</small>
+      <small>${x.used ? `✅ つかった（${x.used}）` : '🟢 まだ つかっていない'}</small></span>${x.used ? '' : `<button type="button" class="btn" data-rw="${x.id}">おうちの人：つかった</button>`}</div>`).join('')
+    : '<p class="dlgP">まだ 券は ないよ。<br>ローマ字テストで 90点いじょう、<br>冬休みの えいご インタビューに ちょうせん しよう！</p>';
+  const p = dialog(`<h2 class="dlgT">🎁 ごほうび券</h2><div class="rwList36">${rows}</div>`, [{label:'とじる', cls:'white', v:0}], 'wide');
+  $('#dlgBody').onclick = async e => {
+    const b = e.target.closest('[data-rw]'); if(!b) return;
+    const it = RW().list.find(x => x.id === b.dataset.rw); if(!it) return;
+    if(!confirm(`「${RW_N[it.k]}」を つかった ことに しますか？（おうちの人が おしてね）`)) return;
+    it.used = dkey(); save36(); b.closest('.rwIt36').classList.add('used'); b.remove(); renderRwCard();
+  };
+  await p; $('#dlgBody').onclick = null;
+}
+
+/* ====================== 画面（オーバーレイ #v36） ====================== */
+let V = null;
+function root(){
+  let el = document.getElementById('v36');
+  if(!el){ el = document.createElement('div'); el.id = 'v36'; document.body.appendChild(el);
+    el.addEventListener('click', onClick); el.addEventListener('keydown', onKey); }
+  return el;
+}
+function openV(o){ V = o; const el = root(); el.classList.add('show'); document.body.classList.add('v36Open'); render(); }
+function closeV(){ stopTimer(); try{ speechSynthesis.cancel(); }catch(e){} V = null; const el = root(); el.classList.remove('show'); el.innerHTML = ''; document.body.classList.remove('v36Open');
+  try{ renderIvCard(); renderRmBtn(); renderRwCard(); }catch(e){} }
+const bar = (t, back) => `<div class="v36Bar"><button type="button" class="v36Btn" data-v="${back ? back : 'close'}">${back ? '‹ もどる' : '✕ とじる'}</button><b>${t}</b><span></span></div>`;
+function render(){ const el = root(); if(!V) return; el.innerHTML = `<div class="v36Card">${V.app === 'rm' ? rmView() : ivView()}</div>`;
+  const inp = el.querySelector('#rmIn36'); if(inp) setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50); }
+function onKey(e){ if(e.key === 'Enter' && e.target.id === 'rmIn36'){ e.preventDefault(); rmAnswer(); } }
+
+/* ====================== ① ローマ字（ヘボン式） ====================== */
+/* 表示|よみ|こたえ（, で べつの こたえ）|とくべつ(1) */
+const RM_RAW = `くるま|くるま|kuruma|0
+さくら|さくら|sakura|0
+ねこ|ねこ|neko|0
+いぬ|いぬ|inu|0
+たまご|たまご|tamago|0
+みかん|みかん|mikan|0
+うみ|うみ|umi|0
+やま|やま|yama|0
+かばん|かばん|kaban|0
+めがね|めがね|megane|0
+さかな|さかな|sakana|0
+たぬき|たぬき|tanuki|0
+はなび|はなび|hanabi|0
+かえる|かえる|kaeru|0
+ゆきだるま|ゆきだるま|yukidaruma|0
+ぶどう|ぶどう|budō|1
+ちず|ちず|chizu|1
+くち|くち|kuchi|1
+いちご|いちご|ichigo|1
+ともだち|ともだち|tomodachi|1
+つくえ|つくえ|tsukue|1
+なつ|なつ|natsu|1
+くつ|くつ|kutsu|1
+つき|つき|tsuki|1
+しか|しか|shika|1
+すし|すし|sushi|1
+あし|あし|ashi|1
+ふね|ふね|fune|1
+ふく|ふく|fuku|1
+さいふ|さいふ|saifu|1
+にじ|にじ|niji|1
+もみじ|もみじ|momiji|1
+じかん|じかん|jikan|1
+つづく|つづく|tsuzuku|1
+写真|しゃしん|shashin|1
+会社|かいしゃ|kaisha|1
+宿題|しゅくだい|shukudai|1
+辞書|じしょ|jisho|1
+おもちゃ|おもちゃ|omocha|1
+ちょきん|ちょきん|chokin|1
+きんちゃく|きんちゃく|kinchaku|1
+じゃんけん|じゃんけん|janken|1
+じゅんばん|じゅんばん|junban|1
+きゃべつ|きゃべつ|kyabetsu|1
+百|ひゃく|hyaku|1
+こんにゃく|こんにゃく|konnyaku|1
+きって|きって|kitte|1
+ざっし|ざっし|zasshi|1
+いっぱい|いっぱい|ippai|1
+ねっこ|ねっこ|nekko|1
+まっちゃ|まっちゃ|matcha|1
+教室|きょうしつ|kyōshitsu|1
+学校|がっこう|gakkō|1
+東京|とうきょう|tōkyō|1
+おかあさん|おかあさん|okāsan|1
+おとうさん|おとうさん|otōsan|1
+おにいさん|おにいさん|onīsan|1
+くうき|くうき|kūki|1
+牛にゅう|ぎゅうにゅう|gyūnyū|1
+きゅうり|きゅうり|kyūri|1
+りょこう|りょこう|ryokō|1
+ゆうびん|ゆうびん|yūbin|1
+じょうず|じょうず|jōzu|1
+ひこうき|ひこうき|hikōki|1
+でんしゃ|でんしゃ|densha|1
+ちゅうしゃ|ちゅうしゃ|chūsha|1`;
+const RM = RM_RAW.trim().split('\n').map((l, i) => { const [w, r, a, sp] = l.split('|'); return {i, w, r, ans:a.split(','), sp:sp === '1'}; });
+const RMS = () => { const s = save.rm36 || (save.rm36 = {best:0, tries:0, got:0, miss:{}}); s.miss = s.miss || {}; return s; };
+const macronless = s => s.replace(/ā/g, 'a').replace(/ī/g, 'i').replace(/ū/g, 'u').replace(/ē/g, 'e').replace(/ō/g, 'o');
+const normRm = s => String(s || '').normalize('NFC').toLowerCase().replace(/[\s\-ー'’]/g, '')
+  .replace(/[ａ-ｚ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+const ruby = q => q.w === q.r ? `<span class="rmW">${esc(q.w)}</span>` : `<ruby class="rmW">${esc(q.w)}<rt>${esc(q.r)}</rt></ruby>`;
+function rmMake(n){
+  const sp = shuf(RM.filter(q => q.sp)), nm = shuf(RM.filter(q => !q.sp)), miss = RMS().miss;
+  sp.sort((a, b) => (miss[b.i] || 0) - (miss[a.i] || 0) + (Math.random() - 0.5) * 2);
+  const nSp = Math.round(n * 0.7);   // とくべつな ローマ字を 7わり
+  return shuf(sp.slice(0, nSp).concat(nm.slice(0, n - nSp)));
+}
+function openRm(){ snd('tap'); openV({app:'rm', view:'top'}); }
+function rmStart(mode){ const n = mode === 'test' ? 20 : 10; V = {app:'rm', view:'q', mode, list:rmMake(n), i:0, ok:0, res:[], fb:null}; snd('tap'); render(); }
+function rmView(){
+  const s = RMS();
+  if(V.view === 'top') return bar('🔤 ローマ字（ヘボン式）') + `<div class="v36Body">
+    <div class="rmHero">${img('rm_icon', 'rmIco')}<div><b>ローマ字で 書いてみよう！</b>
+    <small>ち→<b>chi</b>　つ→<b>tsu</b>　し→<b>shi</b>　ふ→<b>fu</b>　じ→<b>ji</b>　しょ→<b>sho</b><br>
+    のばす 音は バー：きょうしつ→<b>kyōshitsu</b>　小さい っ→ つぎの 字を 2こ（kitte）</small></div></div>
+    <div class="v36Grid2"><button type="button" class="v36Big blue" data-v="rm:prac"><b>れんしゅう</b><small>10もん・まちがえたら こたえが 出る</small></button>
+    <button type="button" class="v36Big gold" data-v="rm:test"><b>ローマ字テスト（20もん）</b><small>90点いじょうで 🎁 トミカ こうにゅうけん${s.got ? '（もう もらったよ）' : ''}</small></button></div>
+    <p class="v36Note">さいこう：<b>${s.best}点</b>　ちょうせん：${s.tries}回</p></div>`;
+  if(V.view === 'q'){
+    const q = V.list[V.i], fb = V.fb;
+    return bar(V.mode === 'test' ? '📝 ローマ字テスト' : '🔤 ローマ字れんしゅう', 'rm:top') + `<div class="v36Body">
+      <div class="v36Prog"><span>${V.i + 1} / ${V.list.length}もん</span><i><i style="width:${V.i / V.list.length * 100}%"></i></i></div>
+      <div class="rmQ">${ruby(q)}<small>ローマ字で 書こう</small></div>
+      <input id="rmIn36" class="rmIn" type="text" inputmode="latin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${esc(V.typed || '')}" ${fb ? 'disabled' : ''}>
+      <div class="rmKeys">${['ā','ī','ū','ē','ō'].map(c => `<button type="button" class="rmK" data-v="rk:${c}" ${fb ? 'disabled' : ''}>${c}</button>`).join('')}<button type="button" class="rmK bs" data-v="rk:bs" ${fb ? 'disabled' : ''}>⌫</button></div>
+      ${fb ? `<div class="rmFb ${fb.ok ? 'ok' : 'ng'}">${fb.ok ? '⭕ せいかい！' : `❌ こたえ：<b>${esc(q.ans[0])}</b>`}${fb.near ? '<br><small>おしい！ のばす 音には バー（ō など）を つけよう</small>' : ''}</div>
+        <button type="button" class="v36Go" data-v="rm:next">${V.i + 1 < V.list.length ? 'つぎへ ▶' : 'けっかを 見る'}</button>`
+      : `<button type="button" class="v36Go" data-v="rm:ans">こたえる</button>`}</div>`;
+  }
+  const sc = V.mode === 'test' ? V.ok * 5 : Math.round(V.ok / V.list.length * 100);
+  const ng = V.res.filter(r => !r.ok);
+  return bar('🔤 けっか', 'rm:top') + `<div class="v36Body"><div class="rmScore ${sc >= 90 ? 'hi' : ''}"><b>${sc}</b>点<small>${V.ok} / ${V.list.length}もん せいかい</small></div>
+    ${ng.length ? `<div class="rmNg"><b>まちがえた もんだい</b>${ng.map(r => `<div>${ruby(r.q)} → <b>${esc(r.q.ans[0])}</b> <small>（きみ：${esc(r.a || '—')}）</small></div>`).join('')}</div>` : '<p class="v36Note">ぜんぶ せいかい！ すごい！</p>'}
+    <div class="v36Grid2"><button type="button" class="v36Big blue" data-v="rm:prac">れんしゅう</button><button type="button" class="v36Big gold" data-v="rm:test">もう一度 テスト</button></div></div>`;
+}
+function rmAnswer(){
+  if(!V || V.view !== 'q' || V.fb) return;
+  const inp = $('#rmIn36'); const a = normRm(inp ? inp.value : ''); if(!a){ toast('ローマ字を 入れてね'); return; }
+  const q = V.list[V.i], ok = q.ans.some(x => normRm(x) === a);
+  const near = !ok && q.ans.some(x => macronless(normRm(x)) === macronless(a));
+  V.typed = inp.value; V.fb = {ok, near}; if(ok) V.ok++; V.res.push({q, a:inp.value, ok});
+  const m = RMS().miss; if(!ok) m[q.i] = (m[q.i] || 0) + 1; else if(m[q.i]) m[q.i]--;
+  snd(ok ? 'ok' : 'ng'); render();
+}
+async function rmFinish(){
+  const s = RMS(); V.view = 'end';
+  if(V.mode === 'test'){
+    const sc = V.ok * 5; s.tries++; s.best = Math.max(s.best, sc);
+    try{ save.history = save.history || []; save.history.push({d:Date.now(), mode:'rm36', kind:'romaji', c:V.ok, n:V.list.length}); }catch(e){}
+    save36(); render();
+    if(sc >= 90 && !s.got){ s.got = 1; giveCoupon('tomica', `ローマ字テスト ${sc}点`); await couponDialog('tomica', `ローマ字テストで ${sc}点！`); }
+    else if(sc >= 90){ snd('fan'); try{ confetti(1500); }catch(e){} }
+  } else { save36(); render(); }
+}
+
+/* ====================== ② えいご インタビュー ====================== */
+const IVS = () => { const s = save.iv36 || (save.iv36 = {prof:null, tk:[], got:{}, best:0}); s.tk = s.tk || []; s.got = s.got || {}; return s; };
+const WIN_NEED = 10, DAY_PASS = 8, FINAL_PASS = 9, FINAL_SEC = 8;
+/* 冬休み（12/24〜1/6）… 12月なら その年、1月なら 前の年 を キーにする */
+function winKey(d = new Date()){ const m = d.getMonth() + 1, dd = d.getDate(); if(m === 12 && dd >= 24) return d.getFullYear(); if(m === 1 && dd <= 6) return d.getFullYear() - 1; return 0; }
+const winOfKey = k => { const [y, m, d] = k.split('-').map(Number); return winKey(new Date(y, m - 1, d)); };
+function winInfo(){
+  const now = new Date(), k = winKey(now), s = IVS();
+  const y = k || now.getFullYear();
+  const n = s.tk.filter(t => winOfKey(t) === (k || y)).length;
+  return {on:!!k, y:k || y, n, done:!!s.got[k || y]};
+}
+const FOODS = [['curry and rice','カレーライス'],['sushi','おすし'],['ramen','ラーメン'],['pizza','ピザ'],['hamburgers','ハンバーグ'],['spaghetti','スパゲッティ'],['fried chicken','からあげ'],['ice cream','アイスクリーム'],['strawberries','いちご'],['apples','りんご'],['cake','ケーキ'],['rice balls','おにぎり']];
+const SUBJ = [['math','さんすう'],['English','えいご'],['Japanese','こくご'],['science','りか'],['social studies','しゃかい'],['P.E.','たいいく'],['music','おんがく'],['arts and crafts','ずこう']];
+const OWN = [{n:'Ken', sp:'dog'},{n:'Emi', sp:'rabbit'},{n:'Tom', sp:'cat'},{n:'Lucy', sp:'bear'},{n:'Mike', sp:'fox'},{n:'Saki', sp:'penguin'}];
+const ITEMS = [{k:'bag', a:'iv_bag', ja:'かばん'},{k:'umbrella', a:'iv_umbrella', ja:'かさ'},{k:'hat', a:'iv_hat', ja:'ぼうし'},{k:'ball', a:'iv_ball', ja:'ボール'},{k:'trumpet', a:'iv_trumpet', ja:'トランペット'}];
+const PLACES = {desk:{a:'iv_desk', ja:'つくえ', pr:['on','under']}, box:{a:'iv_box', ja:'はこ', pr:['on','in']}, bed:{a:'iv_bed', ja:'ベッド', pr:['on']}};
+const PR_JA = {on:'の上', in:'の中', under:'の下'};
+const CROPS = [['veg_tomato','tomatoes','トマト','summer'],['veg_corn','corn','とうもろこし','summer'],['veg_watermelon','watermelons','すいか','summer'],['veg_eggplant','eggplants','なす','summer'],
+  ['veg_pumpkin','pumpkins','かぼちゃ','fall'],['veg_grapes','grapes','ぶどう','fall'],['veg_apple','apples','りんご','fall'],['veg_daikon','daikon radishes','だいこん','winter'],['veg_strawberry','strawberries','いちご','spring']];
+const SEA_JA = {spring:'はる', summer:'なつ', fall:'あき', winter:'ふゆ'};
+const YN_DO = [['Yes, I do.', 'No, I don\'t.'], ['Yes, I can.', 'No, I can\'t.', 'Yes, I am.', 'No, I\'m not.']];
+const YN_CAN = [['Yes, I can.', 'No, I can\'t.'], ['Yes, I do.', 'No, I don\'t.', 'Yes, I am.']];
+const YN_BE = [['Yes, I am.', 'No, I\'m not.'], ['Yes, I do.', 'No, I can\'t.', 'Yes, I can.']];
+const LIFE = [
+  ['Do you watch the news?', 'ニュースを 見ますか？', YN_DO], ['Do you like soccer?', 'サッカーは すきですか？', YN_DO], ['Do you have a pet?', 'ペットを かっていますか？', YN_DO],
+  ['Do you get up early?', '朝 はやく おきますか？', YN_DO], ['Do you help your family?', 'いえの 手つだいを しますか？', YN_DO],
+  ['Can you swim?', 'およげますか？', YN_CAN], ['Can you cook?', 'りょうりが できますか？', YN_CAN], ['Can you ride a unicycle?', '一りん車に のれますか？', YN_CAN], ['Can you play the piano?', 'ピアノが ひけますか？', YN_CAN],
+  ['Are you hungry?', 'おなかが すいていますか？', YN_BE], ['Are you sleepy?', 'ねむいですか？', YN_BE],
+  ['What do you do after dinner?', '夕食の あと 何を しますか？', [['I take a bath.', 'I watch TV.', 'I do my homework.', 'I read books.'], ['Yes, I do.', 'I\'m fine.', 'It\'s seven.']]],
+  ['What do you do on Sundays?', '日曜日は 何を しますか？', [['I play soccer.', 'I go shopping.', 'I play video games.', 'I go to the park.'], ['Yes, I can.', 'It\'s Sunday.', 'I\'m ten.']]],
+  ['What time do you get up?', '何時に おきますか？', [['I get up at six thirty.', 'I get up at seven.'], ['It\'s Monday.', 'Yes, I do.', 'I\'m fine.']]],
+  ['How are you?', 'ちょうしは どう？', [['I\'m fine, thank you.', 'I\'m good.', 'I\'m sleepy.'], ['I\'m nine years old.', 'Yes, I am.', 'It\'s sunny.']]],
+  ['What sport do you like?', 'どんな スポーツが すき？', [['I like soccer.', 'I like swimming.', 'I like baseball.'], ['Yes, I like.', 'I\'m soccer.', 'I can soccer.']]],
+  ['What color do you like?', '何色が すき？', [['I like blue.', 'I like red.', 'I like green.'], ['It\'s a pen.', 'Yes, I do.']]],
+  ['When is your birthday?', 'たんじょう日は いつ？', [['My birthday is May 5th.', 'It\'s in July.'], ['I\'m nine years old.', 'Yes, it is.', 'It\'s my bag.']]]
+];
+const ch = (t, ok) => ({t, ok});
+function mixChoices(oks, ngs, nOk = 1, total = 4){ return shuf(shuf(oks).slice(0, nOk).map(t => ch(t, 1)).concat(shuf(ngs).slice(0, total - nOk).map(t => ch(t, 0)))); }
+function selfQ(kind){
+  const p = IVS().prof, N = p.name, A = p.age, F = FOODS[p.food][0], S = SUBJ[p.subj][0];
+  const oF = pick(FOODS.filter((x, i) => i !== p.food))[0], oS = pick(SUBJ.filter((x, i) => i !== p.subj))[0];
+  const st = {
+    name:{label:'なまえ', q:'What\'s your name?', ja:'お名前は？', c:[ch(`My name is ${N}.`, 1), ch(`I'm ${A} years old.`, 0), ch(`I like ${N}.`, 0)]},
+    age:{label:'ねんれい', q:'How old are you?', ja:'何さいですか？', c:[ch(`I'm ${A} years old.`, 1), ch(`I'm ${A + 2} years old.`, 0), ch(`I have ${A} years.`, 0)]},
+    food:{label:'すきな たべもの', q:'What food do you like?', ja:'どんな たべものが すき？', c:[ch(`I like ${F}.`, 1), ch(`I like ${oF}.`, 0), ch(`I'm ${F}.`, 0)]},
+    subj:{label:'すきな 科目', q:'What subject do you like?', ja:'どの 科目が すき？', c:[ch(`I like ${S}.`, 1), ch(`I like ${oS}.`, 0), ch(`I'm ${S}.`, 0)]}
+  };
+  if(kind === 'intro') return {q:'Please introduce yourself.', ja:'じこしょうかいを してください。', pic:img('iv_mic', 'ivMic'),
+    steps:['name', 'age', 'food', 'subj'].map(k => ({label:`${['①','②','③','④'][['name','age','food','subj'].indexOf(k)]} ${st[k].label}`, c:shuf(st[k].c)}))};
+  const x = st[kind]; return {q:x.q, ja:x.ja, pic:img('iv_mic', 'ivMic'), steps:[{c:shuf(x.c)}]};
+}
+function whoseQ(){
+  const ow = shuf(OWN).slice(0, 3), it = shuf(ITEMS).slice(0, 3), t = Math.floor(Math.random() * 3), I = it[t];
+  const cards = ow.map((o, i) => `<div class="ivOwn"><span class="ivRes">${img(SP(o.sp).art)}</span>${img(it[i].a, 'ivOwnIt')}<b>${o.n}</b></div>`).join('');
+  const pic = `<div class="ivWhose"><div class="ivOwns">${cards}</div><div class="ivThis">${img(I.a)}<b>this</b></div></div>`;
+  const c = ow.map((o, i) => ch(`It's ${o.n}'s.`, i === t ? 1 : 0)); c.push(ch(`It's ${ow[t].n}.`, 0));
+  return {q:`Whose ${I.k} is this?`, ja:`これは だれの ${I.ja}？`, pic, steps:[{c:shuf(c)}]};
+}
+function whereQ(){
+  const pk = pick(Object.keys(PLACES)), P = PLACES[pk], pr = pick(P.pr);
+  const itm = pick(ITEMS.concat([{k:'cat', a:SP('cat').art, ja:'ネコ'}]).filter(x => !(pr === 'under' && pk === 'bed' && x.k === 'umbrella')));
+  const front = pr === 'in' ? `<img class="ivFront" src="${esc(artSrc(P.a))}" alt="">` : '';
+  const pic = `<div class="ivScene p-${pk} r-${pr}">${img(P.a, 'ivPlace')}<span class="ivItem i-${itm.k}">${img(itm.a)}</span>${front}</div>`;
+  const all = []; Object.keys(PLACES).forEach(k => PLACES[k].pr.forEach(p => all.push([p, k])));
+  const ng = shuf(all.filter(([p, k]) => !(p === pr && k === pk))).slice(0, 2).map(([p, k]) => ch(`It's ${p} the ${k}.`, 0));
+  if(!ng.some(x => x.t.includes(pk))) ng[1] = ch(`It's ${P.pr.find(p => p !== pr)} the ${pk}.`, 0);
+  return {q:`Where is the ${itm.k}?`, ja:`${itm.ja}は どこ？`, pic, steps:[{c:shuf([ch(`It's ${pr} the ${pk}.`, 1)].concat(ng))}], tip:`${P.ja}${PR_JA[pr]}`};
+}
+function seasonQ(){
+  const [a, en, ja, s] = pick(CROPS);
+  const pic = `<div class="ivCrop">${img(a)}</div>`;
+  return {q:`When is the harvest season for ${en}?`, ja:`${ja}の しゅうかくの きせつは いつ？`, pic,
+    steps:[{c:shuf(['spring', 'summer', 'fall', 'winter'].map(x => ch(x === 'fall' ? 'Fall. (Autumn.)' : x[0].toUpperCase() + x.slice(1) + '.', x === s ? 1 : 0)))}], tip:SEA_JA[s]};
+}
+function lifeQ(){
+  const [q, ja, [oks, ngs]] = pick(LIFE), nOk = oks.length >= 2 ? 2 : 1;
+  return {q, ja, pic:img('iv_mic', 'ivMic'), steps:[{c:mixChoices(oks, ngs, nOk, 4)}], life:1};
+}
+function ivMake(n){
+  const ks = shuf(['name', 'age', 'food', 'subj']);
+  const base = ['intro', ks[0], 'whose', 'whose', 'where', 'where', 'season', 'season', 'life', 'life'];
+  while(base.length < n) base.push(pick(['whose', 'where', 'season', 'life', ks[1]]));
+  const L = shuf(base.slice(0, n)).map(k => k === 'whose' ? whoseQ() : k === 'where' ? whereQ() : k === 'season' ? seasonQ() : k === 'life' ? lifeQ() : selfQ(k));
+  const seen = new Set(); return L.filter(q => { if(seen.has(q.q) && !q.pic.includes('ivWhose')) return false; seen.add(q.q); return true; }).concat([]).slice(0, n);
+}
+function openIv(){ snd('tap'); openV({app:'iv', view:IVS().prof ? 'top' : 'prof'}); }
+let TM = null;
+function stopTimer(){ if(TM){ clearInterval(TM); TM = null; } }
+function ivStart(final){
+  let L = ivMake(10); while(L.length < 10) L = L.concat(ivMake(10 - L.length));
+  V = {app:'iv', view:'q', final:!!final, list:L, i:0, st:0, ok:0, fast:0, picks:[], stepOk:true, fb:null, t0:Date.now()};
+  snd('tap'); render(); askNow();
+}
+function askNow(){
+  const q = V.list[V.i]; setTimeout(() => { try{ sayEn(q.q); }catch(e){} }, 250);
+  V.t0 = Date.now(); stopTimer();
+  if(V.final){ TM = setInterval(() => { if(!V || V.view !== 'q' || V.fb){ stopTimer(); return; }
+    const left = FINAL_SEC - (Date.now() - V.t0) / 1000, b = $('#ivTm36 i'); if(b) b.style.width = Math.max(0, left / FINAL_SEC * 100) + '%';
+    if(left <= 0){ stopTimer(); ivPick(-1); } }, 100); }
+}
+function ivView(){
+  const s = IVS(), w = winInfo();
+  if(V.view === 'prof'){
+    const p = s.prof || {name:'', age:9, food:0, subj:0};
+    return bar('🎤 じぶんの こと（えいごで こたえる ため）', s.prof ? 'iv:top' : '') + `<div class="v36Body ivProf">
+      <label>なまえ（ローマ字で）<input id="ivName36" class="rmIn" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" value="${esc(p.name)}" placeholder="Hana"></label>
+      <label>ねんれい<select id="ivAge36">${[5,6,7,8,9,10,11,12,13].map(a => `<option value="${a}" ${a === p.age ? 'selected' : ''}>${a}さい</option>`).join('')}</select></label>
+      <label>すきな たべもの<select id="ivFood36">${FOODS.map((f, i) => `<option value="${i}" ${i === p.food ? 'selected' : ''}>${f[1]}（${f[0]}）</option>`).join('')}</select></label>
+      <label>すきな 科目<select id="ivSubj36">${SUBJ.map((f, i) => `<option value="${i}" ${i === p.subj ? 'selected' : ''}>${f[1]}（${f[0]}）</option>`).join('')}</select></label>
+      <button type="button" class="v36Go" data-v="iv:saveprof">これで OK！</button></div>`;
+  }
+  if(V.view === 'top'){
+    const today = s.tk.includes(dkey()), p = s.prof;
+    const canFinal = w.on && w.n >= WIN_NEED && !w.done;
+    const dots = Array.from({length:WIN_NEED}, (_, i) => `<i class="${i < w.n ? 'on' : ''}">${i < w.n ? img('iv_ticket') : ''}</i>`).join('');
+    return bar('🎤 えいご インタビュー') + `<div class="v36Body">
+      <div class="ivHead">${img('iv_mic', 'ivHeadI')}<div><b>Hello, ${esc(p.name)}!</b><small>えいごの しつもんに こたえよう。まいにち 1回 クリア（10もん中 ${DAY_PASS}もん いじょう）で 🎫 チケット！</small></div></div>
+      <button type="button" class="v36Big gold" data-v="iv:day"><b>きょうの インタビュー（10もん）</b><small>${today ? '✅ きょうの チケットは もらったよ（れんしゅうは なんどでも）' : '🎫 クリアで きょうの チケット'}</small></button>
+      <div class="ivWin">${img('iv_winter', 'ivWinI')}<div><b>冬休み チャレンジ（12/24〜1/6）</b>
+        <small>${w.on ? `冬休み中！ チケット ${w.n} / ${WIN_NEED}まい` : `冬休みに あつめた チケットが ${WIN_NEED}まいで ほんばんに ちょうせん（今は れんしゅう期間）`}</small>
+        <div class="ivDots">${dots}</div>
+        <small>ほんばん：10もんを 1もん ${FINAL_SEC}びょう いないに こたえて ${FINAL_PASS}もん いじょう せいかいで 🎁 トミカ／プラレール こうにゅうけん</small></div></div>
+      <button type="button" class="v36Big ${canFinal ? 'red' : 'off'}" data-v="iv:final" ${canFinal ? '' : 'disabled'}><b>🔥 ほんばん インタビュー</b><small>${w.done ? 'この冬は もう クリアしたよ！' : canFinal ? 'すぐに こたえられるかな？' : `冬休みに チケットを ${WIN_NEED}まい あつめよう`}</small></button>
+      <p class="v36Note">もらった チケット（ぜんぶ）：${s.tk.length}まい　<button type="button" class="v36Link" data-v="iv:prof">じぶんの ことを なおす</button></p></div>`;
+  }
+  if(V.view === 'q'){
+    const q = V.list[V.i], step = q.steps[V.st], fb = V.fb;
+    const stepsHTML = q.steps.length > 1 ? `<div class="ivSteps">${q.steps.map((x, k) => `<span class="${k < V.st ? 'done' : k === V.st ? 'now' : ''}">${x.label}</span>`).join('')}</div>` : '';
+    return bar(V.final ? '🔥 ほんばん インタビュー' : '🎤 インタビュー', 'iv:top') + `<div class="v36Body ivQB">
+      <div class="v36Prog"><span>${V.i + 1} / ${V.list.length}もん</span><i><i style="width:${V.i / V.list.length * 100}%"></i></i></div>
+      ${V.final ? '<div class="ivTm" id="ivTm36"><i></i></div>' : ''}
+      <div class="ivQ"><div class="ivPic">${q.pic}</div><div class="ivAsk"><b>${esc(q.q)}</b><button type="button" class="ivSay" data-v="iv:say">🔊</button><small>${esc(q.ja)}</small></div></div>
+      ${stepsHTML}
+      <div class="ivCh">${step.c.map((c, k) => { const cls = fb ? (c.ok ? 'ok' : fb.k === k ? 'ng' : 'dim') : '';
+        return `<button type="button" class="ivC ${cls}" data-v="iv:c:${k}" ${fb ? 'disabled' : ''}>${esc(c.t)}</button>`; }).join('')}</div>
+      ${fb ? `<div class="rmFb ${fb.ok ? 'ok' : 'ng'}">${fb.to ? '⏰ じかん ぎれ！' : fb.ok ? (fb.fast ? '⚡ はやい！ せいかい！' : '⭕ せいかい！') : '❌ ざんねん'}${q.tip && !fb.ok ? `<br><small>ヒント：${esc(q.tip)}</small>` : ''}${q.life && fb.ok ? '<br><small>じぶんの ことで こたえれば どれでも OK！</small>' : ''}</div>
+        <button type="button" class="v36Go" data-v="iv:next">${V.st + 1 < q.steps.length && fb.ok ? 'つぎの ぶん ▶' : V.i + 1 < V.list.length ? 'つぎへ ▶' : 'けっかを 見る'}</button>` : ''}</div>`;
+  }
+  /* けっか */
+  const pass = V.final ? V.ok >= FINAL_PASS : V.ok >= DAY_PASS;
+  return bar('🎤 けっか', 'iv:top') + `<div class="v36Body"><div class="rmScore ${pass ? 'hi' : ''}"><b>${V.ok}</b> / ${V.list.length}もん<small>⚡ はやく こたえた：${V.fast}もん</small></div>
+    <p class="v36Note">${V.final ? (pass ? 'ほんばん クリア！ すごい！' : `あと すこし！ ${FINAL_PASS}もん いじょうで クリアだよ`) : (pass ? (V.newTk ? '🎫 きょうの チケット ゲット！' : 'クリア！（きょうの チケットは もう もらっているよ）') : `${DAY_PASS}もん いじょうで チケットだよ。もう一度 やってみよう！`)}</p>
+    ${V.newTk ? `<div class="ivTk">${img('iv_ticket')}</div>` : ''}
+    <div class="v36Grid2"><button type="button" class="v36Big blue" data-v="iv:top">もどる</button><button type="button" class="v36Big gold" data-v="${V.final ? 'iv:final' : 'iv:day'}">もう一度</button></div></div>`;
+}
+function ivPick(k){
+  if(!V || V.view !== 'q' || V.fb) return; stopTimer();
+  const q = V.list[V.i], step = q.steps[V.st], c = k >= 0 ? step.c[k] : null, ok = !!(c && c.ok), sec = (Date.now() - V.t0) / 1000;
+  V.fb = {k, ok, to:k < 0, fast:ok && sec <= 5};
+  if(!ok) V.stepOk = false;
+  snd(ok ? 'ok' : 'ng'); render();
+  try{ sayEn(ok ? c.t : (step.c.find(x => x.ok) || {}).t || ''); }catch(e){}
+}
+function ivNext(){
+  const q = V.list[V.i];
+  if(V.fb && V.fb.ok && V.st + 1 < q.steps.length){ V.st++; V.fb = null; render(); askStep(); return; }
+  if(V.stepOk){ V.ok++; if(V.fb && V.fb.fast) V.fast++; }
+  V.i++; V.st = 0; V.stepOk = true; V.fb = null;
+  if(V.i >= V.list.length){ ivFinish(); return; }
+  render(); askNow();
+}
+function askStep(){ V.t0 = Date.now(); if(V.final){ stopTimer(); askNow(); } }
+async function ivFinish(){
+  stopTimer(); V.view = 'end'; const s = IVS();
+  try{ save.history = save.history || []; save.history.push({d:Date.now(), mode:'iv36', kind:'interview', c:V.ok, n:V.list.length}); }catch(e){}
+  if(!V.final && V.ok >= DAY_PASS && !s.tk.includes(dkey())){ s.tk.push(dkey()); V.newTk = 1; }
+  save36(); render();
+  if(V.newTk){ snd('fan'); try{ confetti(1500); }catch(e){} const w = winInfo(); toast(w.on ? `🎫 チケット ゲット！ 冬休み ${w.n} / ${WIN_NEED}まい` : '🎫 チケット ゲット！'); }
+  if(V.final && V.ok >= FINAL_PASS){ const w = winInfo(); if(w.on && !s.got[w.y]){ s.got[w.y] = dkey(); save36(); giveCoupon('tp', `${w.y}年 冬休みの えいご インタビュー`); render();
+    await couponDialog('tp', '冬休みの えいご インタビュー ほんばん クリア！'); } }
+}
+
+/* ====================== クリック ====================== */
+function onClick(e){
+  const b = e.target.closest('[data-v]'); if(!b || !V) return;
+  const v = b.dataset.v;
+  if(v === 'close'){ closeV(); return; }
+  if(v.startsWith('rk:')){ const inp = $('#rmIn36'); if(!inp) return; const c = v.slice(3);
+    if(c === 'bs'){ const p = inp.selectionStart ?? inp.value.length; if(p > 0){ inp.value = inp.value.slice(0, p - 1) + inp.value.slice(p); inp.setSelectionRange(p - 1, p - 1); } }
+    else { const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + c + inp.value.slice(inp.selectionEnd ?? p); inp.setSelectionRange(p + 1, p + 1); }
+    inp.focus(); return; }
+  switch(v){
+    case 'rm:top': V = {app:'rm', view:'top'}; render(); break;
+    case 'rm:prac': rmStart('prac'); break;
+    case 'rm:test': rmStart('test'); break;
+    case 'rm:ans': rmAnswer(); break;
+    case 'rm:next': V.i++; V.fb = null; V.typed = ''; if(V.i >= V.list.length) rmFinish(); else render(); break;
+    case 'iv:top': stopTimer(); V = {app:'iv', view:'top'}; render(); break;
+    case 'iv:prof': V = {app:'iv', view:'prof'}; render(); break;
+    case 'iv:saveprof': {
+      const nm = ($('#ivName36').value || '').replace(/[^A-Za-z .'-]/g, '').trim();
+      if(!nm){ toast('なまえを ローマ字（えいご の 字）で 入れてね'); return; }
+      IVS().prof = {name:nm[0].toUpperCase() + nm.slice(1), age:+$('#ivAge36').value, food:+$('#ivFood36').value, subj:+$('#ivSubj36').value};
+      save36(); snd('ok'); V = {app:'iv', view:'top'}; render(); break; }
+    case 'iv:day': ivStart(false); break;
+    case 'iv:final': { const w = winInfo(); if(w.on && w.n >= WIN_NEED) ivStart(true); break; }
+    case 'iv:say': { const q = V.list && V.list[V.i]; if(q) try{ sayEn(q.q); }catch(e){} break; }
+    case 'iv:next': ivNext(); break;
+    default: if(v.startsWith('iv:c:')) ivPick(+v.slice(5));
+  }
+}
+
+/* ====================== 入口 ====================== */
+function renderRmBtn(){
+  const g = $('#scr-kmode .modeBtns'); if(!g || $('#rmBtn36')) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'modeBtn blue'; b.id = 'rmBtn36';
+  b.innerHTML = `${img('rm_icon')}<div><b>ローマ字</b><span>ヘボン式・テスト 20もん（90点で 🎁）</span></div>`;
+  b.addEventListener('click', openRm); g.appendChild(b);
+  try{ const li = $('#subjKanji ul'); if(li && !li.querySelector('.rm36')) li.insertAdjacentHTML('beforeend', '<li class="rm36">ローマ字</li>'); }catch(e){}
+}
+function renderIvCard(){
+  const card = $('#scr-ekid .card'); if(!card) return;
+  let el = $('#ivCard36');
+  if(!el){ el = document.createElement('button'); el.type = 'button'; el.id = 'ivCard36'; el.className = 'ivCard36'; el.addEventListener('click', openIv);
+    const top = card.querySelector('.mTop'); top ? top.after(el) : card.prepend(el); }
+  const s = IVS(), w = winInfo(), today = s.tk.includes(dkey());
+  el.innerHTML = `${img('iv_mic', 'ivCardI')}<span><b>🎤 えいご インタビュー ${today ? '<em>✅ きょうの チケット</em>' : '<em class="new">🎫 きょうは まだ</em>'}</b>
+    <small>${w.on ? `冬休み チャレンジ中！ チケット ${w.n} / ${WIN_NEED}まい${w.done ? '（クリア！）' : ''}` : '冬休み（12/24〜1/6）に チケットを あつめると 🎁 トミカ／プラレール こうにゅうけん'}</small></span>${img('iv_ticket', 'ivCardT')}`;
+}
+try{
+  const _sh36 = show;
+  show = function(name){ const o = _sh36.apply(this, arguments);
+    try{ if(name === 'subject') renderRwCard(); if(name === 'kmode') renderRmBtn(); if(name === 'ekid') renderIvCard(); }catch(e){ console.warn('v36 entry', e); }
+    if(V) closeV(); return o; };
+  renderRmBtn(); renderIvCard(); renderRwCard();
+}catch(e){ console.warn('v36', e); }
+
+const st = document.createElement('style');
+st.textContent = `
+/* v36.0：運動会 たまいれ … features.css の .rv（レース画面）が あいての 位置を こわしていたので もどす */
+.udToss .udThrower.rv,.udToss .udBasket.rv,.udToss .udTb.rv,.udTag.rv{position:absolute;overflow:visible;flex:none;min-height:0;order:0}
+.udVs .udSide.rv{position:relative;overflow:visible;flex:none;min-height:0;order:0}
+#v36{position:fixed;inset:0;z-index:66;display:none;background:linear-gradient(180deg,#E9F6FF,#FFF6E6);overflow:auto;-webkit-overflow-scrolling:touch}
+#v36.show{display:block}
+.v36Card{max-width:820px;margin:0 auto;min-height:100%;padding:max(8px,env(safe-area-inset-top)) 12px 24px;display:flex;flex-direction:column}
+.v36Bar{display:flex;align-items:center;gap:8px;padding:6px 0 10px}.v36Bar b{flex:1;text-align:center;font-size:19px}.v36Bar span{width:86px}
+.v36Btn{border:0;border-radius:999px;background:#fff;padding:8px 14px;font-weight:900;box-shadow:var(--shadow);width:86px;font-size:14px;white-space:nowrap}
+.v36Body{display:flex;flex-direction:column;gap:12px}
+.v36Grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.v36Big{border:0;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;font-size:18px;font-weight:900;color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.18);text-align:center}
+.v36Big small{font-size:12px;font-weight:800;opacity:.95}
+.v36Big.blue{background:#3E8EDE}.v36Big.gold{background:linear-gradient(180deg,#FFC93C,#F29A1C)}.v36Big.red{background:linear-gradient(180deg,#FF6B6B,#E0393E)}.v36Big.off{background:#C9C1B6}
+.v36Go{border:0;border-radius:999px;background:#8E44D8;color:#fff;font-size:20px;font-weight:900;padding:12px;box-shadow:0 5px 0 #6B2FB0}
+.v36Note{text-align:center;font-size:13px;font-weight:800;color:var(--sub)}.v36Link{border:0;background:none;color:#3E8EDE;font-weight:900;text-decoration:underline;font-size:13px}
+.v36Prog{display:flex;align-items:center;gap:10px;font-weight:900;font-size:14px}.v36Prog>i{flex:1;height:10px;background:#E8E0D4;border-radius:99px;overflow:hidden}.v36Prog>i>i{display:block;height:100%;background:#8E44D8}
+.rmHero,.ivHead,.ivWin{display:flex;gap:12px;align-items:center;background:#fff;border-radius:18px;padding:10px 14px;box-shadow:var(--shadow)}
+.rmHero b,.ivHead b,.ivWin b{font-size:17px;display:block}.rmHero small,.ivHead small,.ivWin small{font-size:12.5px;font-weight:700;line-height:1.6;display:block;color:#5a4a3a}
+.rmIco,.ivHeadI,.ivWinI{width:76px;height:76px;object-fit:contain;flex:none}
+.rmQ{background:#fff;border-radius:20px;padding:18px 10px 10px;text-align:center;box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:6px}
+.rmW{font-size:46px;font-weight:900;line-height:1.5}.rmW rt{font-size:15px}.rmQ small{font-size:13px;font-weight:800;color:var(--sub)}
+.rmIn{width:100%;font-size:30px;font-weight:900;text-align:center;border:3px solid #CDBFAE;border-radius:16px;padding:8px;background:#fff;font-family:inherit}
+.rmIn:focus{outline:none;border-color:#8E44D8}
+.rmKeys{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.rmK{border:0;border-radius:12px;background:#fff;font-size:24px;font-weight:900;min-width:52px;padding:6px 10px;box-shadow:0 3px 0 #CDBFAE}.rmK.bs{background:#F3ECE1}
+.rmFb{text-align:center;font-size:20px;font-weight:900;border-radius:14px;padding:8px}.rmFb.ok{background:#E3F7E6;color:#1E8A3A}.rmFb.ng{background:#FDE6E6;color:#C2343A}.rmFb small{font-size:13px}
+.rmScore{text-align:center;background:#fff;border-radius:20px;padding:14px;box-shadow:var(--shadow);font-weight:900;font-size:20px}.rmScore b{font-size:56px;color:#3E8EDE}.rmScore.hi b{color:#E0393E}.rmScore small{display:block;font-size:13px;color:var(--sub)}
+.rmNg{background:#fff;border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;font-size:16px}.rmNg .rmW{font-size:18px}.rmNg small{color:var(--sub)}
+.ivProf label{display:flex;flex-direction:column;gap:4px;font-weight:900}.ivProf select{font-size:18px;padding:8px;border-radius:12px;border:2px solid #CDBFAE;font-family:inherit;background:#fff}
+.ivWin{flex-wrap:wrap}.ivWin>div{flex:1;min-width:200px}.ivDots{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}.ivDots i{width:30px;height:30px;border-radius:8px;background:#F1E9DC;display:flex;align-items:center;justify-content:center}.ivDots i.on{background:#FFF1C2}.ivDots img{width:28px;height:28px;object-fit:contain}
+.ivQ{display:flex;gap:12px;background:#fff;border-radius:20px;padding:12px;box-shadow:var(--shadow);align-items:center}
+.ivPic{flex:0 0 46%;display:flex;justify-content:center;align-items:center;min-height:150px}
+.ivAsk{flex:1;display:flex;flex-direction:column;gap:6px}.ivAsk b{font-size:24px;line-height:1.3;font-family:system-ui,-apple-system,sans-serif}.ivAsk small{font-size:13px;font-weight:800;color:var(--sub)}
+.ivSay{align-self:flex-start;border:0;background:#EAF3FF;border-radius:999px;font-size:20px;padding:4px 14px}
+.ivMic{width:120px;height:120px;object-fit:contain}
+.ivSteps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.ivSteps span{font-size:12px;font-weight:900;padding:3px 10px;border-radius:99px;background:#EEE6DA;color:#8b7b69}.ivSteps .now{background:#8E44D8;color:#fff}.ivSteps .done{background:#C9EFD0;color:#1E8A3A}
+.ivCh{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ivC{border:3px solid #D9CCBC;background:#fff;border-radius:16px;padding:12px 8px;font-size:19px;font-weight:800;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 3px 0 #D9CCBC;color:#3a2e24}
+.ivC.ok{border-color:#2DB55D;background:#E3F7E6}.ivC.ng{border-color:#E0393E;background:#FDE6E6}.ivC.dim{opacity:.5}
+.ivTm{height:12px;border-radius:99px;background:#FDE6E6;overflow:hidden}.ivTm i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#FF6B6B,#FFC93C)}
+.ivWhose{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}.ivOwns{display:flex;gap:4px;justify-content:center;width:100%}
+.ivOwn{flex:1;max-width:96px;display:flex;flex-direction:column;align-items:center;position:relative;background:#FFF8EC;border-radius:12px;padding:4px 2px}
+.ivRes img{height:62px;width:auto;object-fit:contain}.ivOwnIt{position:absolute;right:0;top:30px;width:34px;height:34px;object-fit:contain}.ivOwn b{font-family:system-ui,sans-serif;font-size:15px}
+.ivThis{display:flex;align-items:center;gap:6px;background:#FFF1C2;border:3px dashed #F2B91E;border-radius:14px;padding:4px 12px}.ivThis img{width:64px;height:64px;object-fit:contain}.ivThis b{font-family:system-ui,sans-serif;font-size:18px;color:#C66F0A}
+.ivScene{position:relative;width:230px;height:170px}.ivScene>.ivPlace,.ivScene>.ivFront{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:200px;height:auto}
+.ivScene .ivItem{position:absolute;left:50%;transform:translateX(-50%);display:block}.ivScene .ivItem img{width:100%;height:auto;display:block}
+.ivScene.p-desk.r-on .ivItem{bottom:118px;width:70px}.ivScene.p-desk.r-under .ivItem{bottom:4px;width:58px}
+.ivScene.p-bed .ivPlace{width:220px}.ivScene.p-bed.r-on .ivItem{bottom:74px;width:62px;left:60%}
+.ivScene.p-box.r-on .ivItem{bottom:122px;width:62px}.ivScene.p-box.r-on{height:200px}.ivScene.p-box.r-in .ivItem{bottom:52px;width:66px}
+.ivScene.p-box .ivPlace,.ivScene.p-box .ivFront{width:170px}.ivScene .ivFront{clip-path:inset(52% 0 0 0);z-index:2}
+.ivCrop img{width:130px;height:130px;object-fit:contain}
+.ivTk img{display:block;margin:0 auto;width:150px;animation:pop .6s}
+.ivCard36,.rwCard36{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;text-align:left;border:3px solid #8E44D8;border-radius:20px;padding:8px 14px;background:linear-gradient(90deg,#F3EAFF,#fff);box-shadow:var(--shadow)}
+.ivCard36>span,.rwCard36>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.ivCard36 b,.rwCard36 b{font-size:17px}.ivCard36 small,.rwCard36 small{font-size:12px;font-weight:800;color:var(--sub)}
+.ivCard36 em{font-style:normal;font-size:12px;background:#E3F7E6;color:#1E8A3A;border-radius:99px;padding:1px 8px;margin-left:4px}.ivCard36 em.new{background:#FFF1C2;color:#C66F0A}
+.ivCardI{width:60px;height:60px;object-fit:contain;flex:none}.ivCardT{width:54px;height:54px;object-fit:contain;flex:none}
+.rwCard36{border-color:#F2557E;background:linear-gradient(90deg,#FFE9F0,#fff)}.rwCard36 b small{color:#F2557E;margin-left:6px}.rwCard36.has{animation:bump 1.6s infinite}
+.rwPic36{width:70px;height:54px;object-fit:contain;flex:none}
+.rwList36{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto}
+.rwIt36{display:flex;align-items:center;gap:10px;background:#FFF6F9;border:2px solid #F7B6C9;border-radius:14px;padding:8px}.rwIt36 img{width:70px;flex:none}
+.rwIt36 span{flex:1;display:flex;flex-direction:column;text-align:left}.rwIt36 small{font-size:12px;color:var(--sub);font-weight:700}.rwIt36.used{opacity:.55;filter:grayscale(.6)}.rwIt36 .btn{font-size:13px;padding:6px 10px}
+#rmBtn36 img{object-fit:contain}
+@media (max-width:600px){.ivQ{flex-direction:column}.ivPic{flex:none;width:100%}.ivAsk b{font-size:21px}.ivC{font-size:16px}.rmW{font-size:38px}.v36Grid2{grid-template-columns:1fr}}
+@media (orientation:landscape) and (min-width:700px){.ivCh{grid-template-columns:1fr 1fr}.ivPic{min-height:190px}.ivScene{transform:scale(1.12)}}
+`;
+document.head.appendChild(st);
+window.__v36 = {RM, IVS, RW, winInfo, ivMake, openRm, openIv, giveCoupon};
+})();

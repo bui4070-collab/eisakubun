@@ -280,12 +280,12 @@ const hasHome = (s, ...h) => h.includes(s.home);
 const ROOMS = [
   {id:'std',    n:'スタンダードルーム',   s:'スタンダード',     g:0, P:[70,25,5,0],     like:'家に住む動物',       pool:s => hasHome(s,'house')},
   {id:'wa',     n:'和室',                 s:'和室',             g:0, P:[65,28,7,0],     like:'和風の動物',         pool:s => hasHome(s,'bamboo') || ['tanuki','fox','frog','sparrow','hedgehog'].includes(s.id)},
-  {id:'ocean',  n:'オーシャンビュールーム', s:'オーシャン', g:1, P:[62,28,9.5,0.5], like:'水辺の動物',         pool:s => hasHome(s,'water')},
-  {id:'forest', n:'森のコテージルーム',   s:'森のコテージ',     g:1, P:[62,28,9.5,0.5], like:'森の動物',           pool:s => hasHome(s,'tree','log')},
-  {id:'sky',    n:'スカイテラスルーム',   s:'スカイテラス',     g:2, P:[58,30,11,1],    like:'鳥のなかま',         pool:s => hasHome(s,'bird')},
-  {id:'snow',   n:'雪見ルーム',           s:'雪見',             g:2, P:[58,30,11,1],    like:'寒い所の動物',       pool:s => ['penguin','seal','shima','bear','alpaca','owl'].includes(s.id)},
-  {id:'suite',  n:'スイートルーム',       s:'スイート',         g:3, P:[45,35,18,2],    like:'いろいろな動物',     pool:() => true},
-  {id:'royal',  n:'ロイヤルスイート',     s:'ロイヤル',         g:3, P:[30,40,27,3],    like:'すごいお客さんも…？', pool:() => true}
+  {id:'ocean',  n:'オーシャンビュールーム', s:'オーシャン', g:1, P:[62,28,10,0], like:'水辺の動物',         pool:s => hasHome(s,'water')},
+  {id:'forest', n:'森のコテージルーム',   s:'森のコテージ',     g:1, P:[62,28,10,0], like:'森の動物',           pool:s => hasHome(s,'tree','log')},
+  {id:'sky',    n:'スカイテラスルーム',   s:'スカイテラス',     g:2, P:[58,30,12,0],    like:'鳥のなかま',         pool:s => hasHome(s,'bird')},
+  {id:'snow',   n:'雪見ルーム',           s:'雪見',             g:2, P:[58,30,12,0],    like:'寒い所の動物',       pool:s => ['penguin','seal','shima','bear','alpaca','owl'].includes(s.id)},
+  {id:'suite',  n:'スイートルーム',       s:'スイート',         g:3, P:[45,35,20,0],    like:'いろいろな動物',     pool:() => true},
+  {id:'royal',  n:'ロイヤルスイート',     s:'ロイヤル',         g:3, P:[30,40,30,0],    like:'すごいお客さんも…？', pool:() => true}
 ];
 const ROOM = id => ROOMS.find(r => r.id===id);
 /* 外観イラストの 窓の 位置（％：left, top, width, height） */
@@ -367,7 +367,7 @@ const rarOf = t => SP(t.sp).rar || 1;
 
 /* レア度を 決める（ゴールドベル：レア以上×1.5、ちょうレアは 最大4.5％） */
 function rollRar(room, top2){
-  let P = room.P.slice();
+  let P = room.P.slice(); P[3] = 0;   // v36.0：ちょうレアは 来ない
   if(HT().bell > now()){ P[2] *= 1.5; P[3] = Math.min(4.5, P[3]*1.5); P[0] = Math.max(0, 100 - P[1] - P[2] - P[3]); }
   if(top2){ const idx = [0,1,2,3].filter(i => P[i] > 0).slice(-2); P = P.map((v,i) => idx.includes(i) ? v : 0); }
   let x = Math.random() * P.reduce((a,b) => a+b, 0);
@@ -376,7 +376,7 @@ function rollRar(room, top2){
 }
 function pickTourist(room, top2){
   const live = new Set(save.town.res.map(r => r.sp)), cur = new Set(F().tour.map(t => t.sp));
-  const ok = s => !s.human && (s.w||0) > 0 && (s.rar||1) <= 4;
+  const ok = s => !s.human && (s.w||0) > 0 && (s.rar||1) <= 3;   // v36.0：ちょうレア（4）は ホテルに 来ない
   let rar = rollRar(room, top2);
   for(; rar >= 1; rar--){
     const base = SPECIES.filter(s => ok(s) && (s.rar||1)===rar && !cur.has(s.id));
